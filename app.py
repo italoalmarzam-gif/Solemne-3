@@ -1,3 +1,8 @@
+"""FIFA 22 Analytics - Solemne 3 de Taller de Programacion II.
+
+La fuente es un archivo CSV local. El filtro de posicion usa player_positions,
+que puede incluir varias posiciones por jugador (ejemplo: 'RW, ST, CF').
+"""
 
 from pathlib import Path
 import re
@@ -26,9 +31,25 @@ VERDE_OSCURO = "#103d2d"
 
 @st.cache_data
 def cargar_datos():
-    """Lee solo las columnas que necesitamos desde el CSV local."""
-    ruta = Path(__file__).resolve().parent / "datos" / "players_22.csv"
-    return pd.read_csv(ruta, usecols=COLUMNAS, low_memory=False)
+    """Busca el CSV en la carpeta datos o junto a app.py y carga las columnas requeridas."""
+    carpeta_proyecto = Path(__file__).resolve().parent
+    rutas_posibles = [
+        carpeta_proyecto / "datos" / "players_22.csv",
+        carpeta_proyecto / "players_22.csv",
+    ]
+
+    for ruta in rutas_posibles:
+        if ruta.is_file():
+            return pd.read_csv(ruta, usecols=COLUMNAS, low_memory=False)
+
+    if (carpeta_proyecto / "datos").is_file():
+        st.error("En GitHub, 'datos' es un archivo, no una carpeta. "
+                 "Crea la carpeta datos/ y sube dentro players_22.csv, "
+                 "o coloca players_22.csv junto a app.py.")
+    else:
+        st.error("No se encontró players_22.csv. En GitHub debe estar en "
+                 "datos/players_22.csv o junto a app.py (en la raíz del repositorio).")
+    st.stop()
 
 
 def preparar_datos(datos):
