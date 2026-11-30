@@ -168,23 +168,23 @@ st.caption(
 )
 
 # Solo tres fotografías destacadas, sin mostrar fotos de los demás jugadores.
-# Se prefieren fotos guardadas en el repositorio; los originales libres sirven de respaldo.
-# Son fotografías históricas de 2018, no capturas del videojuego.
+# Fotografías enviadas por el equipo, guardadas dentro de GitHub.
+# Son fotografías ilustrativas y no forman parte del dataset FIFA 22.
 FOTOS_DESTACADAS = [
     {
-        "id": 158023, "nombre": "Lionel Messi", "archivo": "messi.jpg",
+        "id": 158023, "nombre": "Lionel Messi", "archivo": "messi.webp",
         "url": "https://upload.wikimedia.org/wikipedia/commons/1/14/Lionel_Messi_26_June_2018_%28cropped%29.jpg",
         "autor": "Kirill Venediktov",
         "fuente": "https://commons.wikimedia.org/wiki/File:Lionel_Messi_26_June_2018_(cropped).jpg",
     },
     {
-        "id": 20801, "nombre": "Cristiano Ronaldo", "archivo": "ronaldo.jpg",
+        "id": 20801, "nombre": "Cristiano Ronaldo", "archivo": "ronaldo.webp",
         "url": "https://upload.wikimedia.org/wikipedia/commons/6/64/Cristiano_Ronaldo_2018_%28cropped%29.jpg",
         "autor": "Anna Nessi",
         "fuente": "https://commons.wikimedia.org/wiki/File:Cristiano_Ronaldo_2018_(cropped).jpg",
     },
     {
-        "id": 231747, "nombre": "Kylian Mbappé", "archivo": "mbappe.jpg",
+        "id": 231747, "nombre": "Kylian Mbappé", "archivo": "mbappe.webp",
         "url": "https://upload.wikimedia.org/wikipedia/commons/5/52/Kylian_Mbapp%C3%A9_%282%29.jpg",
         "autor": "Kirill Venediktov",
         "fuente": "https://commons.wikimedia.org/wiki/File:Kylian_Mbapp%C3%A9_(2).jpg",
@@ -194,19 +194,23 @@ FOTOS_POR_ID = {foto["id"]: foto for foto in FOTOS_DESTACADAS}
 
 
 def ruta_imagen_destacada(identificador):
-    """Usa una foto en GitHub cuando exista; si no, muestra la URL pública."""
+    """Lee las fotos proporcionadas por el equipo desde GitHub."""
     foto = FOTOS_POR_ID.get(int(identificador))
     if foto is None:
         return None
     ruta = Path(__file__).resolve().parent / "imagenes" / foto["archivo"]
-    return str(ruta) if ruta.is_file() else foto["url"]
+    return str(ruta) if ruta.is_file() else None
 
 
 st.subheader("🌟 Tres jugadores destacados")
 columnas_fotos = st.columns(3)
 for columna_foto, foto in zip(columnas_fotos, FOTOS_DESTACADAS):
     with columna_foto:
-        st.image(ruta_imagen_destacada(foto["id"]), width=220)
+        ruta_foto = ruta_imagen_destacada(foto["id"])
+        if ruta_foto:
+            st.image(ruta_foto, width=180)
+        else:
+            st.warning("Imagen no encontrada en imagenes/")
         st.markdown(f"**{foto['nombre']}**")
         registros = df.loc[df["sofifa_id"] == foto["id"]]
         if not registros.empty:
@@ -216,15 +220,7 @@ for columna_foto, foto in zip(columnas_fotos, FOTOS_DESTACADAS):
                 f"Potencial: {int(jugador_destacado['potential'])}"
             )
 
-with st.expander("Créditos de las tres fotografías"):
-    st.write("Imágenes referenciales de jugadores reales, tomadas en 2018.")
-    for foto in FOTOS_DESTACADAS:
-        st.markdown(
-            f"**{foto['nombre']}** — Foto: {foto['autor']}. "
-            f"[Original y atribución]({foto['fuente']}). "
-            "Licencia [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). "
-            "Redimensionada para su presentación en la aplicación."
-        )
+st.caption("Fotografías proporcionadas por el equipo para esta presentación.")
 
 
 # 5 filtros principales: busqueda, overall, edad, nacionalidad y posicion.
