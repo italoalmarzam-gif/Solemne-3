@@ -1,8 +1,3 @@
-"""FIFA 22 Analytics - Solemne 3 de Taller de Programacion II.
-
-La fuente es un archivo CSV local. El filtro de posicion usa player_positions,
-que puede incluir varias posiciones por jugador (ejemplo: 'RW, ST, CF').
-"""
 
 from pathlib import Path
 import re
