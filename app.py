@@ -254,7 +254,7 @@ def ruta_imagen_destacada(identificador):
     return str(ruta) if ruta.is_file() else None
 
 
-st.subheader("🌟 Tres jugadores destacados")
+st.subheader("Jugadores destacados")
 columnas_fotos = st.columns(3)
 for columna_foto, foto in zip(columnas_fotos, FOTOS_DESTACADAS):
     with columna_foto:
