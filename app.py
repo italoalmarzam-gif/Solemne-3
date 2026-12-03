@@ -1,7 +1,7 @@
 """FIFA 22 Analytics - Solemne 3 de Taller de Programacion II.
 
-La fuente es un archivo CSV local. El filtro de posicion usa player_positions,
-que puede incluir varias posiciones por jugador (ejemplo: 'RW, ST, CF').
+Fuente: CSV local. El filtro de posicion usa player_positions, que puede
+incluir varias posiciones por jugador (ejemplo: 'RW, ST, CF').
 """
 
 from pathlib import Path
@@ -26,37 +26,33 @@ COLUMNAS = [
     "defending", "physic",
 ]
 VERDE = "#13865b"
-VERDE_OSCURO = "#103d2d"
 
 
 @st.cache_data
 def cargar_datos():
-    """Busca el CSV en la carpeta datos o junto a app.py y carga las columnas requeridas."""
+    """Busca el CSV en la carpeta datos o junto a app.py."""
     carpeta_proyecto = Path(__file__).resolve().parent
     rutas_posibles = [
         carpeta_proyecto / "datos" / "players_22.csv",
         carpeta_proyecto / "players_22.csv",
     ]
-
     for ruta in rutas_posibles:
         if ruta.is_file():
             return pd.read_csv(ruta, usecols=COLUMNAS, low_memory=False)
 
     if (carpeta_proyecto / "datos").is_file():
         st.error("En GitHub, 'datos' es un archivo, no una carpeta. "
-                 "Crea la carpeta datos/ y sube dentro players_22.csv, "
-                 "o coloca players_22.csv junto a app.py.")
+                 "Coloca players_22.csv junto a app.py o en datos/players_22.csv.")
     else:
         st.error("No se encontró players_22.csv. En GitHub debe estar en "
-                 "datos/players_22.csv o junto a app.py (en la raíz del repositorio).")
+                 "datos/players_22.csv o junto a app.py.")
     st.stop()
 
 
 def preparar_datos(datos):
-    """Limpia duplicados y corrige tipos, sin inventar datos numericos faltantes."""
+    """Elimina duplicados, convierte tipos y conserva faltantes monetarios."""
     df = datos.copy()
     df = df.drop_duplicates(subset="sofifa_id")
-
     numericas = [
         "overall", "potential", "age", "value_eur", "wage_eur",
         "height_cm", "weight_kg", "pace", "shooting", "passing",
@@ -68,7 +64,6 @@ def preparar_datos(datos):
     df = df.dropna(subset=["overall", "potential", "age"])
     for columna in ["short_name", "club_name", "nationality_name", "player_positions"]:
         df[columna] = df[columna].fillna("No informado").astype(str)
-
     return df
 
 
@@ -81,18 +76,16 @@ def obtener_posiciones(df):
 
 
 def filtrar_datos(datos, busqueda, nacionalidad, posicion, rango_overall, rango_edad, solo_valor):
-    """Aplica los filtros a un DataFrame, incluyendo todas las posiciones del jugador."""
+    """Aplica los filtros, incluyendo todas las posiciones del jugador."""
     df = datos.copy()
     df = df[df["overall"].between(*rango_overall)]
     df = df[df["age"].between(*rango_edad)]
 
-    # El mismo buscador sirve para nombres y codigos exactos de posicion.
-    # Ejemplo: "gk" encuentra todos los jugadores que tengan GK en su lista
-    # de posiciones, aunque no sea la primera posicion del jugador.
     texto = busqueda.strip()
     if texto:
         codigo = texto.upper()
         if codigo in set(obtener_posiciones(datos)):
+            # Coincidencia de posicion completa: RW no coincide con RWB.
             patron_busqueda = rf"(?:^|,\s*){re.escape(codigo)}(?:\s*,|$)"
             df = df[df["player_positions"].str.contains(patron_busqueda, regex=True, na=False)]
         else:
@@ -100,13 +93,10 @@ def filtrar_datos(datos, busqueda, nacionalidad, posicion, rango_overall, rango_
     if nacionalidad != "Todas":
         df = df[df["nationality_name"] == nacionalidad]
     if posicion != "Todas":
-        # Busca la posicion COMPLETA en una lista separada por comas.
-        # Ejemplo: "RW, ST, CF" coincide con RW, ST y CF, pero no con RWB.
         patron = rf"(?:^|,\s*){re.escape(posicion)}(?:\s*,|$)"
         df = df[df["player_positions"].str.contains(patron, regex=True, na=False)]
     if solo_valor:
         df = df[df["value_eur"].notna()]
-
     return df
 
 
@@ -116,9 +106,12 @@ def crear_ranking(datos, top_n, ordenar_por):
         [ordenar_por, "potential", "short_name"],
         ascending=[False, False, True],
     ).head(top_n).iloc[::-1]
-
     fig, ax = plt.subplots(figsize=(9, 5))
-    ax.barh(df_top["short_name"], df_top[ordenar_por], color=VERDE)
+    # Posiciones numericas para que jugadores con el mismo nombre no se superpongan.
+    posiciones = range(len(df_top))
+    ax.barh(posiciones, df_top[ordenar_por], color=VERDE)
+    ax.set_yticks(list(posiciones))
+    ax.set_yticklabels(df_top["short_name"])
     ax.set_xlabel("Puntuación (0 a 100)")
     ax.set_ylabel("Jugador")
     ax.set_title("Jugadores destacados según " + ("overall" if ordenar_por == "overall" else "potencial"))
@@ -132,7 +125,7 @@ def crear_ranking(datos, top_n, ordenar_por):
 
 
 def crear_dispersion(datos):
-    """Muestra si la edad se relaciona con la valoracion de los jugadores."""
+    """Muestra la relacion entre edad y valoracion."""
     fig, ax = plt.subplots(figsize=(9, 5))
     ax.scatter(datos["age"], datos["overall"], s=18, color=VERDE, alpha=0.30)
     ax.set_title("Edad vs. valoración general")
@@ -144,7 +137,7 @@ def crear_dispersion(datos):
 
 
 def crear_histograma(datos, intervalos):
-    """Muestra la distribucion de los potenciales de FIFA 22."""
+    """Muestra la distribucion de potenciales."""
     fig, ax = plt.subplots(figsize=(10, 4.4))
     ax.hist(datos["potential"].dropna(), bins=intervalos, color=VERDE, edgecolor="white")
     ax.set_title("Distribución del potencial de los jugadores")
@@ -154,6 +147,80 @@ def crear_histograma(datos, intervalos):
     ax.set_axisbelow(True)
     fig.tight_layout()
     return fig
+
+
+def mostrar_hallazgos(datos, ordenar_por):
+    """Interpreta los tres graficos con los datos de la seleccion activa."""
+    st.subheader("Hallazgos del análisis")
+    if datos.empty:
+        st.info("No hay datos para calcular hallazgos.")
+        return
+
+    # max() obtiene el valor mayor; la igualdad permite detectar empates.
+    maximo = datos[ordenar_por].max()
+    lideres = datos.loc[datos[ordenar_por] == maximo, "short_name"]
+    nombres = ", ".join(lideres.head(3).tolist())
+    otros = len(lideres) - 3
+    if otros > 0:
+        nombres += f" y {otros} más"
+    etiqueta = "valoración general" if ordenar_por == "overall" else "potencial"
+    st.write(f"**Ranking:** {nombres} alcanza(n) la mayor puntuación de {etiqueta}: {maximo:.0f} puntos.")
+
+    edad_promedio = datos["age"].mean()
+    st.write(f"**Dispersión:** la edad promedio de la selección es {edad_promedio:.1f} años.")
+    # La correlacion no esta definida si una variable es constante o hay un solo registro.
+    if len(datos) >= 2 and datos["age"].nunique() > 1 and datos["overall"].nunique() > 1:
+        correlacion = datos["age"].corr(datos["overall"])
+        if pd.notna(correlacion):
+            if correlacion > 0:
+                sentido = "positiva"
+            elif correlacion < 0:
+                sentido = "negativa"
+            else:
+                sentido = "nula"
+            st.write(f"Correlación de Pearson entre edad y overall: {correlacion:.2f} ({sentido}). "
+                     "Una correlación no demuestra causalidad.")
+        else:
+            st.caption("No se pudo calcular la correlación para esta selección.")
+    else:
+        st.caption("No hay suficiente variación de edad y valoración para calcular la correlación.")
+
+    potencial_promedio = datos["potential"].mean()
+    brecha = (datos["potential"] - datos["overall"]).mean()
+    mediana = datos["potential"].median()
+    st.write(f"**Histograma:** el potencial promedio es {potencial_promedio:.1f} puntos "
+             f"y la mediana es {mediana:.1f} puntos.")
+    st.write(f"La diferencia promedio entre potencial y overall es de {brecha:.1f} puntos.")
+    st.caption("Los hallazgos corresponden a las valoraciones de FIFA 22, no a predicciones comprobadas del rendimiento real.")
+
+
+def mostrar_calidad_datos(original, limpio):
+    """Compara la estructura y calidad antes y despues de la limpieza."""
+    cantidad_duplicados = original.duplicated(subset="sofifa_id").sum()
+    descartados = len(original) - int(cantidad_duplicados) - len(limpio)
+    st.write(f"Registros del CSV: {len(original):,}. Registros tras limpieza: {len(limpio):,}.")
+    st.write(f"Columnas seleccionadas: {len(original.columns)}.")
+    st.write(f"Duplicados por sofifa_id eliminados: {cantidad_duplicados:,}.")
+    st.write(f"Registros adicionales descartados por falta de edad, overall o potencial válidos: {descartados:,}.")
+    st.write(f"Valores de mercado no informados tras limpieza: {limpio['value_eur'].isna().sum():,}.")
+
+    # Se comparan las mismas columnas, antes y despues de las transformaciones.
+    calidad = pd.DataFrame({
+        "Variable": original.columns,
+        "Tipo original": original.dtypes.astype(str).values,
+        "Tipo final": limpio.dtypes.astype(str).values,
+        "Faltantes originales": original.isna().sum().values,
+        "Faltantes finales": limpio.isna().sum().values,
+    })
+    st.dataframe(calidad, hide_index=True, use_container_width=True)
+    st.write("Cada fila representa un jugador identificado por sofifa_id. "
+             "Se eliminaron duplicados, se convirtieron variables numéricas y se descartaron "
+             "registros sin edad, overall o potencial válidos.")
+    st.write("Los textos faltantes se etiquetan como 'No informado'. "
+             "Los promedios monetarios excluyen valores faltantes; no se reemplazan por cero.")
+    st.write("Los atributos técnicos pueden faltar, especialmente en arqueros. "
+             "Las valoraciones y los valores de mercado pertenecen al videojuego FIFA 22, "
+             "no son mediciones ni precios actuales de jugadores reales.")
 
 
 # Carga, preparacion y descripcion del proyecto.
@@ -166,29 +233,14 @@ st.caption(
     "Fuente: FIFA 22 Complete Player Dataset, Stefano Leone (Kaggle). "
     "https://www.kaggle.com/datasets/stefanoleone992/fifa-22-complete-player-dataset"
 )
+st.caption("Usa los filtros de la barra lateral y las pestañas para explorar los resultados. "
+           "Público objetivo: aficionados al fútbol y al videojuego interesados en comparar jugadores.")
 
-# Solo tres fotografías destacadas, sin mostrar fotos de los demás jugadores.
-# Fotografías enviadas por el equipo, guardadas dentro de GitHub.
-# Son fotografías ilustrativas y no forman parte del dataset FIFA 22.
+# Solo tres fotografias destacadas, guardadas en el repositorio.
 FOTOS_DESTACADAS = [
-    {
-        "id": 158023, "nombre": "Lionel Messi", "archivo": "messi.webp",
-        "url": "https://upload.wikimedia.org/wikipedia/commons/1/14/Lionel_Messi_26_June_2018_%28cropped%29.jpg",
-        "autor": "Kirill Venediktov",
-        "fuente": "https://commons.wikimedia.org/wiki/File:Lionel_Messi_26_June_2018_(cropped).jpg",
-    },
-    {
-        "id": 20801, "nombre": "Cristiano Ronaldo", "archivo": "ronaldo.webp",
-        "url": "https://upload.wikimedia.org/wikipedia/commons/6/64/Cristiano_Ronaldo_2018_%28cropped%29.jpg",
-        "autor": "Anna Nessi",
-        "fuente": "https://commons.wikimedia.org/wiki/File:Cristiano_Ronaldo_2018_(cropped).jpg",
-    },
-    {
-        "id": 231747, "nombre": "Kylian Mbappé", "archivo": "mbappe.webp",
-        "url": "https://upload.wikimedia.org/wikipedia/commons/5/52/Kylian_Mbapp%C3%A9_%282%29.jpg",
-        "autor": "Kirill Venediktov",
-        "fuente": "https://commons.wikimedia.org/wiki/File:Kylian_Mbapp%C3%A9_(2).jpg",
-    },
+    {"id": 158023, "nombre": "Lionel Messi", "archivo": "messi.webp"},
+    {"id": 20801, "nombre": "Cristiano Ronaldo", "archivo": "ronaldo.webp"},
+    {"id": 231747, "nombre": "Kylian Mbappé", "archivo": "mbappe.webp"},
 ]
 FOTOS_POR_ID = {foto["id"]: foto for foto in FOTOS_DESTACADAS}
 
@@ -220,57 +272,54 @@ for columna_foto, foto in zip(columnas_fotos, FOTOS_DESTACADAS):
                 f"Potencial: {int(jugador_destacado['potential'])}"
             )
 
-st.caption("Fotografías proporcionadas por el equipo para esta presentación.")
+st.caption("Fotografías proporcionadas por el equipo para esta presentación. "
+           "Esta sección es fija y no cambia con los filtros.")
 
+if df.empty:
+    st.warning("El CSV no contiene registros válidos después de la limpieza.")
+    st.stop()
 
-# 5 filtros principales: busqueda, overall, edad, nacionalidad y posicion.
 with st.sidebar:
     st.header("🔎 Filtros de exploración")
     busqueda = st.text_input(
-        "Buscar jugador o posicion",
+        "Buscar jugador o posición",
         placeholder="Ej.: GK, ST, CM o Messi",
-        help="Escribe un codigo de posicion (GK, ST, CM...) o parte del nombre de un jugador."
+        help="Escribe un código de posición o parte del nombre de un jugador."
     )
-    # De forma predeterminada NO se excluyen jugadores por overall o edad.
-    # Asi, al escribir GK, aparecen todos los arqueros del CSV.
     minimo_overall, maximo_overall = int(df["overall"].min()), int(df["overall"].max())
     minimo_edad, maximo_edad = int(df["age"].min()), int(df["age"].max())
     rango_overall = st.slider(
         "Rango de valoración general", minimo_overall, maximo_overall,
         (minimo_overall, maximo_overall)
-    )
+    ) if minimo_overall < maximo_overall else (minimo_overall, maximo_overall)
     rango_edad = st.slider(
         "Rango de edad (años)", minimo_edad, maximo_edad,
         (minimo_edad, maximo_edad)
-    )
+    ) if minimo_edad < maximo_edad else (minimo_edad, maximo_edad)
     nacionalidades = ["Todas"] + sorted(df["nationality_name"].unique().tolist())
     nacionalidad = st.selectbox("Nacionalidad", nacionalidades)
     posicion = st.selectbox("Posición", ["Todas"] + obtener_posiciones(df))
     solo_valor = st.checkbox("Solo jugadores con valor de mercado informado", value=False)
-    st.caption(
-        "Escribe GK, ST o CM en el buscador para encontrar a todos los jugadores de "
-        "esa posicion. Los otros filtros se aplican si los modificas."
-    )
+    st.caption("Escribe GK, ST o CM en el buscador para encontrar a todos los jugadores de "
+               "esa posición. Los otros filtros se aplican si los modificas.")
 
 filtrados = filtrar_datos(
     df, busqueda, nacionalidad, posicion, rango_overall, rango_edad, solo_valor
 )
 
-# Confirmacion visible: permite comprobar el filtro activo en Streamlit.
 tipo_busqueda = (
-    f"posicion {busqueda.strip().upper()}"
+    f"posición {busqueda.strip().upper()}"
     if busqueda.strip().upper() in set(obtener_posiciones(df))
-    else f"nombre '{busqueda.strip()}'" if busqueda.strip() else "sin busqueda"
+    else f"nombre '{busqueda.strip()}'" if busqueda.strip() else "sin búsqueda"
 )
-st.sidebar.success(f"Busqueda: {tipo_busqueda} | {len(filtrados):,} jugadores")
+st.sidebar.success(f"Búsqueda: {tipo_busqueda} | {len(filtrados):,} jugadores")
 st.caption(
-    f"Busqueda: **{tipo_busqueda}**. Filtros aplicados: posicion **{posicion}**, nacionalidad **{nacionalidad}**, "
+    f"Búsqueda: **{tipo_busqueda}**. Filtros aplicados: posición **{posicion}**, nacionalidad **{nacionalidad}**, "
     f"overall **{rango_overall[0]}–{rango_overall[1]}**, "
     f"edad **{rango_edad[0]}–{rango_edad[1]}**. "
     f"Jugadores encontrados: **{len(filtrados):,}**."
 )
 
-# Indicadores coherentes con los filtros.
 st.subheader("Indicadores principales según selección")
 col1, col2, col3, col4 = st.columns(4)
 col1.metric("Jugadores filtrados", f"{len(filtrados):,}")
@@ -281,6 +330,8 @@ col4.metric("Valor de mercado promedio", f"€{media_valor / 1_000_000:,.2f} M" 
 
 if filtrados.empty:
     st.warning("No hay jugadores que cumplan todos los filtros. Amplía los rangos o borra la búsqueda.")
+    with st.expander("Metodología y calidad de datos"):
+        mostrar_calidad_datos(df_original, df)
     st.stop()
 
 pestana1, pestana2, pestana3 = st.tabs(["📊 Visualizaciones", "👤 Ficha del jugador", "📄 Datos y descarga"])
@@ -307,6 +358,7 @@ with pestana1:
     st.pyplot(figura)
     plt.close(figura)
     st.info("El ranking, la dispersión y el histograma se actualizan al cambiar los filtros de la barra lateral.")
+    mostrar_hallazgos(filtrados, campo)
 
 with pestana2:
     ordenados = filtrados.sort_values(["overall", "potential"], ascending=False)
@@ -319,7 +371,6 @@ with pestana2:
     jugador = filtrados[filtrados["sofifa_id"] == jugador_id].iloc[0]
     foto, info = st.columns([1, 3])
     with foto:
-        # Mantener fotografías solo para los tres jugadores destacados.
         imagen_ficha = ruta_imagen_destacada(jugador_id)
         if imagen_ficha:
             st.image(imagen_ficha, width=170)
@@ -373,8 +424,4 @@ with pestana3:
     )
 
 with st.expander("Metodología y calidad de datos"):
-    st.write(f"Registros del CSV: {len(df_original):,}. Registros tras limpieza: {len(df):,}.")
-    st.write(f"Duplicados por sofifa_id eliminados: {len(df_original) - len(df_original.drop_duplicates(subset='sofifa_id'))}.")
-    st.write(f"Valores de mercado no informados: {df['value_eur'].isna().sum():,}.")
-    st.write("Las valoraciones son del videojuego FIFA 22, no mediciones actuales de jugadores.")
-    st.write("Los promedios monetarios excluyen valores faltantes; no se reemplazan por cero.")
+    mostrar_calidad_datos(df_original, df)
