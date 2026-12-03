@@ -8,6 +8,9 @@ Integrantes:
 PROPOSITO
 Crear Dashboard interactivo para explorar y analizar jugadores de FIFA 22.
 
+ENLACE
+https://solemne-3-dlfap2rirauyab9gwvgmxz.streamlit.app/
+
 MODALIDAD
 CSV local.
 
